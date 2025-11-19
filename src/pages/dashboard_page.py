@@ -43,6 +43,75 @@ class DashboardPage(BasePage):
             logger.info("✓ Navegación a Campaigns completada")
         return result
     
+    def navigate_to_audience(self) -> bool:
+        """Navega a la sección de Audience"""
+        result = self.click_element(
+            self.config.SELECTORS["hamburger_audience"],
+            "Audience"
+        )
+        if result:
+            logger.info("✓ Navegación a Audience completada")
+        return result
+    
+    def navigate_to_audience_tools(self) -> bool:
+        """Navega a Audience Tools dentro de Audience"""
+        result = self.click_element(
+            self.config.SELECTORS["hamburger_audience_tools"],
+            "Audience Tools"
+        )
+        if result:
+            logger.info("✓ Navegación a Audience Tools completada")
+        return result
+    
+    def navigate_to_contact_lists(self) -> bool:
+        """Navega a Contact Lists dentro de Audience Tools"""
+        result = self.click_element(
+            self.config.SELECTORS["hamburger_audience_tools_contactLists"],
+            "Contact Lists"
+        )
+        if result:
+            logger.info("✓ Navegación a Contact Lists completada")
+        return result
+    
+    def click_first_audience_tools_item(self) -> bool:
+        """Hace clic en el primer elemento de Audience Tools (para retroceso)"""
+        result = self.click_element(
+            self.config.SELECTORS["hamburger_audience_tools_first_item"],
+            "primer elemento de Audience Tools",
+            silent=True
+        )
+        if result:
+            logger.info("✓ Regreso al primer elemento de Audience Tools completado")
+        return result
+    
+    def click_first_audience_item(self) -> bool:
+        """Hace clic en el primer elemento de Audience (para retroceso)"""
+        result = self.click_element(
+            self.config.SELECTORS["hamburger_audience_first_item"],
+            "primer elemento de Audience",
+            silent=True
+        )
+        if result:
+            logger.info("✓ Regreso al primer elemento de Audience completado")
+        return result
+    
+    def navigate_to_share_list(self) -> bool:
+        """Navega a Share List (Contact Lists) - completa la navegación"""
+        if not self.navigate_to_audience():
+            return False
+        
+        time.sleep(0.5)
+        
+        if not self.navigate_to_audience_tools():
+            return False
+        
+        time.sleep(0.5)
+        
+        if not self.navigate_to_contact_lists():
+            return False
+        
+        return True
+    
     def click_first_orchestration_item(self) -> bool:
         """Hace clic en el primer elemento de la lista de Orchestration (opcional)"""
         result = self.click_element(
@@ -64,13 +133,21 @@ class DashboardPage(BasePage):
             logger.info("✓ Clic fuera del div excluido completado")
         return result
     
-    def search_in_campaigns(self, search_text: str) -> bool:
-        """Busca texto en el buscador de Campaigns usando selectores estables de Oracle JET"""
+    def search_in_table(self, search_text: str, section_name: str = "tabla") -> bool:
+        """Busca texto en el buscador de la tabla usando selectores estables de Oracle JET
+        
+        Args:
+            search_text: Texto a buscar
+            section_name: Nombre de la sección para logging (ej: "Campaigns", "Share List")
+        
+        Returns:
+            True si la búsqueda y ejecución de módulos fue exitosa, False en caso contrario
+        """
         from selenium.webdriver.common.by import By
         from selenium.webdriver.support.ui import WebDriverWait
         from selenium.webdriver.support import expected_conditions as EC
         
-        logger.info(f"Buscando '{search_text}' en Campaigns...")
+        logger.info(f"Buscando '{search_text}' en {section_name}...")
         
         wait = WebDriverWait(self.driver, self.config.ELEMENT_WAIT_TIMEOUT)
         quick_wait = WebDriverWait(self.driver, self.config.QUICK_WAIT_TIMEOUT)
@@ -176,14 +253,18 @@ class DashboardPage(BasePage):
             except:
                 pass
     
+    def search_in_campaigns(self, search_text: str) -> bool:
+        """Busca texto en el buscador de Campaigns (wrapper para compatibilidad)"""
+        return self.search_in_table(search_text, section_name="Campaigns")
+    
     def find_exact_name_in_table(self, search_text: str) -> bool:
-        """Busca el nombre exacto en la columna "Nombre" de la tabla de campañas
+        """Busca el nombre exacto en la columna "Nombre" de la tabla (genérico para Campaigns, Share List, etc.)
         
         Args:
             search_text: Texto exacto a buscar
             
         Returns:
-            True si encuentra exactamente 1 coincidencia, False en caso contrario
+            True si encuentra exactamente 1 coincidencia y ejecuta módulos, False en caso contrario
         """
         from selenium.webdriver.common.by import By
         from selenium.webdriver.support.ui import WebDriverWait
@@ -307,8 +388,12 @@ class DashboardPage(BasePage):
                     logger.info(f"✓ Clic realizado exitosamente en '{match['text']}'")
                     time.sleep(0.5)
                     
-                    # Crear nueva carpeta primero
-                    self.create_folder()
+                    # Crear nueva carpeta primero (si falla, se detiene todo el proceso)
+                    try:
+                        self.create_folder()
+                    except Exception as e:
+                        logger.error(f"✗ Error crítico: No se pudo crear la carpeta. Deteniendo proceso.")
+                        raise  # Re-lanzar la excepción para detener todo
                     
                     # Ejecutar módulo configurado en .env (si está definido)
                     # El módulo se encargará de leer y mapear el contenido de la tabla
@@ -487,7 +572,10 @@ class DashboardPage(BasePage):
             folder_name: Nombre de la carpeta a crear. Si es None, usa el valor de configuración
             
         Returns:
-            True si la carpeta se creó exitosamente, False en caso contrario
+            True si la carpeta se creó exitosamente
+            
+        Raises:
+            Exception: Si falla la creación de la carpeta, lanza excepción para detener el proceso
         """
         from selenium.webdriver.common.by import By
         from selenium.webdriver.support.ui import WebDriverWait
@@ -528,38 +616,63 @@ class DashboardPage(BasePage):
             
             time.sleep(0.5)
             
-            # 3. Clic en el botón "CREAR / GUARDAR" (estrategia con múltiples selectores)
-            logger.info("Buscando botón 'Crear/Guardar'...")
+            # 3. Clic en el botón "CREAR" - selector según la ruta de navegación
+            logger.info("Buscando botón 'Crear'...")
             create_btn = None
+            navigation_route = self.config.NAVIGATION_ROUTE
             
-            # Intentar primero con el XPath específico proporcionado
-            try:
-                create_btn = wait.until(
-                    EC.element_to_be_clickable((By.XPATH, self.config.SELECTORS["save_folder_button_xpath"]))
-                )
-                logger.debug("Botón encontrado con XPath específico")
-            except:
-                # Fallback: intentar con selectores CSS alternativos
-                save_selectors = [
-                    "oj-c-button[data-action-id='Save'] button",
-                    "oj-c-button[data-action-id='Create'] button"
-                ]
-                
-                for selector in save_selectors:
+            if navigation_route == "SHARE_LIST":
+                # Selector específico para SHARE_LIST usando aria-label
+                try:
+                    create_btn = wait.until(
+                        EC.element_to_be_clickable((
+                            By.CSS_SELECTOR,
+                            self.config.SELECTORS["save_folder_button_share_list_css"]
+                        ))
+                    )
+                    logger.debug("Botón encontrado con selector CSS para SHARE_LIST (aria-label='Crear')")
+                except:
                     try:
                         create_btn = wait.until(
-                            EC.element_to_be_clickable((By.CSS_SELECTOR, selector))
+                            EC.element_to_be_clickable((
+                                By.XPATH,
+                                self.config.SELECTORS["save_folder_button_share_list_xpath"]
+                            ))
                         )
-                        logger.debug(f"Botón encontrado con selector CSS: {selector}")
-                        break
+                        logger.debug("Botón encontrado con XPath para SHARE_LIST (aria-label='Crear')")
                     except:
-                        continue
+                        pass
+            else:
+                # Selectores para CAMPAIGNS (lógica original que funciona perfectamente)
+                try:
+                    create_btn = wait.until(
+                        EC.element_to_be_clickable((By.XPATH, self.config.SELECTORS["save_folder_button_xpath"]))
+                    )
+                    logger.debug("Botón encontrado con XPath específico para CAMPAIGNS")
+                except:
+                    # Fallback: intentar con selectores CSS alternativos para CAMPAIGNS
+                    save_selectors = [
+                        "oj-c-button[data-action-id='Save'] button",
+                        "oj-c-button[data-action-id='Create'] button"
+                    ]
+                    
+                    for selector in save_selectors:
+                        try:
+                            create_btn = wait.until(
+                                EC.element_to_be_clickable((By.CSS_SELECTOR, selector))
+                            )
+                            logger.debug(f"Botón encontrado con selector CSS para CAMPAIGNS: {selector}")
+                            break
+                        except:
+                            continue
             
             if not create_btn:
-                raise Exception("No se pudo encontrar el botón 'Crear/Guardar' con ningún selector")
+                error_msg = f"No se pudo encontrar el botón 'Crear' con ningún selector para {navigation_route}. El proceso se detendrá."
+                logger.error(f"✗ {error_msg}")
+                raise Exception(error_msg)
             
             create_btn.click()
-            logger.info("✓ Clic realizado en botón 'Crear/Guardar'")
+            logger.info("✓ Clic realizado en botón 'Crear'")
             
             # Esperar a que se cierre el drawer/modal
             time.sleep(1)
@@ -568,13 +681,17 @@ class DashboardPage(BasePage):
             return True
             
         except Exception as e:
-            logger.error(f"Error al crear la carpeta '{folder_name}': {e}")
-            return False
+            error_msg = f"Error crítico al crear la carpeta '{folder_name}': {e}"
+            logger.error(f"✗ {error_msg}")
+            logger.error("El proceso se detendrá debido a este error crítico.")
+            # Lanzar excepción para detener todo el proceso
+            raise Exception(error_msg)
     
     def navigate_menu(self) -> bool:
-        """Ejecuta la secuencia completa de navegación del menú"""
+        """Ejecuta la secuencia completa de navegación del menú según NAVIGATION_ROUTE configurado"""
         logger.info("=" * 60)
         logger.info("Iniciando navegación del menú...")
+        logger.info(f"Ruta configurada: {self.config.NAVIGATION_ROUTE}")
         logger.info("=" * 60)
         
         time.sleep(self.config.MENU_WAIT_DELAY)
@@ -585,6 +702,20 @@ class DashboardPage(BasePage):
         
         time.sleep(0.5)
         
+        # Navegar según la ruta configurada en NAVIGATION_ROUTE
+        navigation_route = self.config.NAVIGATION_ROUTE
+        
+        if navigation_route == "CAMPAIGNS":
+            return self._navigate_campaigns_route()
+        elif navigation_route == "SHARE_LIST":
+            return self._navigate_share_list_route()
+        else:
+            logger.error(f"✗ Ruta de navegación desconocida: {navigation_route}")
+            logger.error("Rutas disponibles: CAMPAIGNS, SHARE_LIST")
+            return False
+    
+    def _navigate_campaigns_route(self) -> bool:
+        """Navega a la ruta de Campaigns (proceso completo actual)"""
         if not self.navigate_to_orchestration():
             logger.error("✗ Fallo: No se pudo navegar a Orchestration")
             return False
@@ -606,6 +737,41 @@ class DashboardPage(BasePage):
         
         time.sleep(0.5)
         
+        if not self.click_anywhere_except_div():
+            logger.error("✗ Fallo: No se pudo hacer clic fuera del div excluido")
+            return False
+        
+        logger.info("=" * 60)
+        logger.info("✓ Navegación del menú completada exitosamente")
+        logger.info("=" * 60)
+        return True
+    
+    def _navigate_share_list_route(self) -> bool:
+        """Navega a la ruta de Share List (Contact Lists) y ejecuta módulos si están configurados"""
+        if not self.navigate_to_share_list():
+            logger.error("✗ Fallo: No se pudo navegar a Share List")
+            return False
+        
+        time.sleep(0.5)
+        
+        # Buscar y ejecutar módulos (igual que con campaigns)
+        if not self.search_in_table(self.config.CAMPAIGNS_SEARCH_TEXT, section_name="Share List"):
+            logger.error("✗ Fallo: No se pudo realizar la búsqueda en Share List")
+            return False
+        
+        time.sleep(0.5)
+        
+        # Retroceso: regresar al primer elemento de Audience Tools
+        self.click_first_audience_tools_item()
+        
+        time.sleep(0.5)
+        
+        # Retroceso: regresar al primer elemento de Audience
+        self.click_first_audience_item()
+        
+        time.sleep(0.5)
+        
+        # Finalmente, clic en cualquier lado (igual que con campaigns)
         if not self.click_anywhere_except_div():
             logger.error("✗ Fallo: No se pudo hacer clic fuera del div excluido")
             return False
