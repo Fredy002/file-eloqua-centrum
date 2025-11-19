@@ -59,6 +59,11 @@ class Config:
         "hamburger_orchestration": "//*[@id='hamburger-list-item-orchestration']/a",
         "hamburger_orchestration_campaigns": "//*[@id='hamburger-list-item-orchestration-campaigns']/a",
         "hamburger_orchestration_first_item": "//*[@id='hamburger-list-item-orchestration']/ul/li[1]/a",
+        "hamburger_audience": "//*[@id='hamburger-list-item-audience']/a",
+        "hamburger_audience_tools": "//*[@id='hamburger-list-item-audience-tools']/a",
+        "hamburger_audience_tools_contactLists": "//*[@id='hamburger-list-item-audience-tools-contactLists']/a",
+        "hamburger_audience_tools_first_item": "//*[@id='hamburger-list-item-audience-tools']/ul/li[1]/a",
+        "hamburger_audience_first_item": "//*[@id='hamburger-list-item-audience']/ul/li[1]/a",
         "excluded_div": "//*[@id='sc15444']/div",
         "campaigns_search_input_css": "input.oj-inputtext-input.oj-text-field-input[placeholder='Buscar']",
         "campaigns_search_input_xpath": "//input[@placeholder='Buscar' and contains(@class, 'oj-inputtext-input')]",
@@ -71,7 +76,12 @@ class Config:
         "create_folder_button_css": "oj-c-button[data-action-id='CreateFolder'] button",
         "folder_name_input_css": "oj-input-text.oj-required input.oj-inputtext-input",
         "save_folder_button_xpath": "//*[@id='campaigns-launchpad-page-create-folder-drawer-create-edit-drawer-template']/div/div[3]/div/oj-toolbar[1]/oj-c-button[2]/button",
-        "save_folder_button_css": "oj-c-button[data-action-id='Save'] button, oj-c-button[data-action-id='Create'] button"
+        "save_folder_button_css": "oj-c-button[data-action-id='Save'] button, oj-c-button[data-action-id='Create'] button",
+        "save_folder_button_share_list_css": "button[aria-label='Crear']",
+        "save_folder_button_share_list_xpath": "//button[@aria-label='Crear']",
+        "share_list_created_at_header_xpath": "//th[@abbr='Fecha de creación']",
+        "share_list_created_at_header_css": "th[abbr='Fecha de creación']",
+        "share_list_table_css": "oj-table#contact-lists-launchpad-page-table table.oj-table-element"
     }
     
     # Textos de búsqueda
@@ -88,6 +98,10 @@ class Config:
             MODULO = int(MODULO)
         except ValueError:
             MODULO = None
+    
+    # Ruta de navegación del sidebar (desde .env: NAVIGATION_ROUTE=CAMPAIGNS, NAVIGATION_ROUTE=SHARE_LIST, etc.)
+    # Define qué sección del sidebar se debe navegar después de abrir el menú hamburguesa
+    NAVIGATION_ROUTE = os.getenv("NAVIGATION_ROUTE", "CAMPAIGNS").upper()
     
     # Timeouts (optimizados para mejor performance)
     ELEMENT_WAIT_TIMEOUT = int(os.getenv("ELEMENT_WAIT_TIMEOUT", "10"))  # Timeout para elementos críticos
