@@ -79,12 +79,61 @@ class Module2(BaseModule):
         
         return datetime(year, month, day)
     
+    def _get_created_at_column_index(self, table) -> int:
+        """
+        Obtiene el índice de la columna "Fecha de creación" según la ruta de navegación.
+        
+        Args:
+            table: Elemento de la tabla
+            
+        Returns:
+            int: Índice de la columna "Fecha de creación"
+        """
+        navigation_route = self.config.NAVIGATION_ROUTE
+        
+        if navigation_route == "SHARE_LIST":
+            # Para SHARE_LIST: encontrar el índice usando el header con abbr
+            try:
+                header = table.find_element(
+                    By.XPATH,
+                    self.config.SELECTORS["share_list_created_at_header_xpath"]
+                )
+                # Obtener todos los headers y encontrar el índice
+                headers = table.find_elements(By.CSS_SELECTOR, "th.oj-table-column-header-cell")
+                for idx, h in enumerate(headers):
+                    if h == header:
+                        self.logger.debug(f"Columna 'Fecha de creación' encontrada en índice {idx} para SHARE_LIST")
+                        return idx
+            except Exception as e:
+                self.logger.warning(f"No se pudo encontrar el header de 'Fecha de creación' para SHARE_LIST: {e}")
+                # Fallback: intentar con CSS
+                try:
+                    header = table.find_element(
+                        By.CSS_SELECTOR,
+                        self.config.SELECTORS["share_list_created_at_header_css"]
+                    )
+                    headers = table.find_elements(By.CSS_SELECTOR, "th.oj-table-column-header-cell")
+                    for idx, h in enumerate(headers):
+                        if h == header:
+                            self.logger.debug(f"Columna 'Fecha de creación' encontrada en índice {idx} para SHARE_LIST (CSS)")
+                            return idx
+                except:
+                    pass
+            # Si no se encuentra, retornar None y el método principal manejará el error
+            return None
+        else:
+            # Para CAMPAIGNS: siempre es el índice 5 (lógica original que funciona correctamente)
+            return 5
+    
     def _click_row_by_name_preferring_latest_created_at(self, search_name: str) -> bool:
         """
         Busca filas donde la columna 'Nombre' == search_name.
         - Si hay 0 -> retorna False.
         - Si hay 1 -> hace clic normal.
-        - Si hay >1 -> CASO ATÍPICO: elige la de 'Fecha de creación' (columna 5) más reciente.
+        - Si hay >1 -> CASO ATÍPICO: elige la de 'Fecha de creación' más reciente.
+        
+        Para CAMPAIGNS: usa data_cells[5] (lógica original que funciona correctamente)
+        Para SHARE_LIST: encuentra la columna usando el selector específico
         
         Args:
             search_name: Nombre exacto a buscar en la columna "Nombre"
@@ -94,22 +143,38 @@ class Module2(BaseModule):
         """
         driver = self.dashboard_page.driver
         wait = WebDriverWait(driver, self.config.ELEMENT_WAIT_TIMEOUT)
+        navigation_route = self.config.NAVIGATION_ROUTE
         
         self.logger.info(f"Buscando el nombre exacto '{search_name}' en la columna 'Nombre' de la tabla...")
         
         try:
-            # 1. Esperar la tabla correcta: oj-table#campaigns-launchpad-page-table
-            table = wait.until(
-                EC.presence_of_element_located((
-                    By.CSS_SELECTOR,
-                    "oj-table#campaigns-launchpad-page-table table.oj-table-element"
-                ))
-            )
+            # 1. Esperar la tabla correcta según la ruta
+            if navigation_route == "SHARE_LIST":
+                table = wait.until(
+                    EC.presence_of_element_located((
+                        By.CSS_SELECTOR,
+                        self.config.SELECTORS["share_list_table_css"]
+                    ))
+                )
+            else:
+                # Para CAMPAIGNS: tabla original (lógica que funciona correctamente)
+                table = wait.until(
+                    EC.presence_of_element_located((
+                        By.CSS_SELECTOR,
+                        "oj-table#campaigns-launchpad-page-table table.oj-table-element"
+                    ))
+                )
             
             tbody = table.find_element(By.CSS_SELECTOR, "tbody.oj-table-body")
             rows = tbody.find_elements(By.CSS_SELECTOR, "tr.oj-table-body-row")
             
             self.logger.info(f"Analizando {len(rows)} fila(s) en la tabla...")
+            
+            # Obtener el índice de la columna "Fecha de creación"
+            created_at_index = self._get_created_at_column_index(table)
+            if created_at_index is None:
+                self.logger.error("No se pudo determinar el índice de la columna 'Fecha de creación'")
+                return False
             
             # Guardaremos: (row_index, row_element, created_at_dt, created_at_text)
             candidates = []
@@ -133,9 +198,15 @@ class Module2(BaseModule):
                     if name_text != search_name_normalized:
                         continue
                     
-                    # data_cells[5] -> Fecha de creación (columna createdAt)
+                    # Obtener Fecha de creación usando el índice determinado
+                    if created_at_index >= len(data_cells):
+                        self.logger.warning(
+                            f"El índice de 'Fecha de creación' ({created_at_index}) excede el número de celdas ({len(data_cells)}) en la fila {idx}"
+                        )
+                        continue
+                    
                     try:
-                        created_at_cell = data_cells[5]
+                        created_at_cell = data_cells[created_at_index]
                         created_at_span = created_at_cell.find_element(
                             By.CSS_SELECTOR,
                             "span.elj-data-view-cell-display"
@@ -264,32 +335,57 @@ class Module2(BaseModule):
             
             time.sleep(0.5)
             
-            # Botón "Crear / Guardar"
+            # Botón "Crear" - selector según la ruta de navegación
             create_btn = None
+            navigation_route = self.config.NAVIGATION_ROUTE
             
-            # Intentar primero con el XPath específico
-            try:
-                create_btn = wait.until(
-                    EC.element_to_be_clickable((By.XPATH, self.config.SELECTORS["save_folder_button_xpath"]))
-                )
-            except:
-                # Fallback: selectores CSS alternativos
-                save_selectors = [
-                    "oj-c-button[data-action-id='Save'] button",
-                    "oj-c-button[data-action-id='Create'] button"
-                ]
-                
-                for selector in save_selectors:
+            if navigation_route == "SHARE_LIST":
+                # Selector específico para SHARE_LIST usando aria-label
+                try:
+                    create_btn = wait.until(
+                        EC.element_to_be_clickable((
+                            By.CSS_SELECTOR,
+                            self.config.SELECTORS["save_folder_button_share_list_css"]
+                        ))
+                    )
+                    self.logger.debug("Botón encontrado con selector CSS para SHARE_LIST (aria-label='Crear')")
+                except:
                     try:
                         create_btn = wait.until(
-                            EC.element_to_be_clickable((By.CSS_SELECTOR, selector))
+                            EC.element_to_be_clickable((
+                                By.XPATH,
+                                self.config.SELECTORS["save_folder_button_share_list_xpath"]
+                            ))
                         )
-                        break
+                        self.logger.debug("Botón encontrado con XPath para SHARE_LIST (aria-label='Crear')")
                     except:
-                        continue
+                        pass
+            else:
+                # Selectores para CAMPAIGNS (lógica original que funciona perfectamente)
+                try:
+                    create_btn = wait.until(
+                        EC.element_to_be_clickable((By.XPATH, self.config.SELECTORS["save_folder_button_xpath"]))
+                    )
+                    self.logger.debug("Botón encontrado con XPath específico para CAMPAIGNS")
+                except:
+                    # Fallback: intentar con selectores CSS alternativos para CAMPAIGNS
+                    save_selectors = [
+                        "oj-c-button[data-action-id='Save'] button",
+                        "oj-c-button[data-action-id='Create'] button"
+                    ]
+                    
+                    for selector in save_selectors:
+                        try:
+                            create_btn = wait.until(
+                                EC.element_to_be_clickable((By.CSS_SELECTOR, selector))
+                            )
+                            self.logger.debug(f"Botón encontrado con selector CSS para CAMPAIGNS: {selector}")
+                            break
+                        except:
+                            continue
             
             if not create_btn:
-                raise Exception("No se pudo encontrar el botón 'Crear/Guardar'")
+                raise Exception(f"No se pudo encontrar el botón 'Crear' con ningún selector para {navigation_route}")
             
             create_btn.click()
             self.logger.info(f"✓ Carpeta '{folder_name}' creada correctamente")

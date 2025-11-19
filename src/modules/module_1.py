@@ -248,32 +248,57 @@ class Module1(BaseModule):
             
             time.sleep(0.5)
             
-            # 3. Clic en el botón "CREAR / GUARDAR"
+            # 3. Clic en el botón "CREAR" - selector según la ruta de navegación
             create_btn = None
+            navigation_route = self.config.NAVIGATION_ROUTE
             
-            # Intentar primero con el XPath específico
-            try:
-                create_btn = wait.until(
-                    EC.element_to_be_clickable((By.XPATH, self.config.SELECTORS["save_folder_button_xpath"]))
-                )
-            except:
-                # Fallback: selectores CSS alternativos
-                save_selectors = [
-                    "oj-c-button[data-action-id='Save'] button",
-                    "oj-c-button[data-action-id='Create'] button"
-                ]
-                
-                for selector in save_selectors:
+            if navigation_route == "SHARE_LIST":
+                # Selector específico para SHARE_LIST usando aria-label
+                try:
+                    create_btn = wait.until(
+                        EC.element_to_be_clickable((
+                            By.CSS_SELECTOR,
+                            self.config.SELECTORS["save_folder_button_share_list_css"]
+                        ))
+                    )
+                    self.logger.debug("Botón encontrado con selector CSS para SHARE_LIST (aria-label='Crear')")
+                except:
                     try:
                         create_btn = wait.until(
-                            EC.element_to_be_clickable((By.CSS_SELECTOR, selector))
+                            EC.element_to_be_clickable((
+                                By.XPATH,
+                                self.config.SELECTORS["save_folder_button_share_list_xpath"]
+                            ))
                         )
-                        break
+                        self.logger.debug("Botón encontrado con XPath para SHARE_LIST (aria-label='Crear')")
                     except:
-                        continue
+                        pass
+            else:
+                # Selectores para CAMPAIGNS (lógica original que funciona perfectamente)
+                try:
+                    create_btn = wait.until(
+                        EC.element_to_be_clickable((By.XPATH, self.config.SELECTORS["save_folder_button_xpath"]))
+                    )
+                    self.logger.debug("Botón encontrado con XPath específico para CAMPAIGNS")
+                except:
+                    # Fallback: intentar con selectores CSS alternativos para CAMPAIGNS
+                    save_selectors = [
+                        "oj-c-button[data-action-id='Save'] button",
+                        "oj-c-button[data-action-id='Create'] button"
+                    ]
+                    
+                    for selector in save_selectors:
+                        try:
+                            create_btn = wait.until(
+                                EC.element_to_be_clickable((By.CSS_SELECTOR, selector))
+                            )
+                            self.logger.debug(f"Botón encontrado con selector CSS para CAMPAIGNS: {selector}")
+                            break
+                        except:
+                            continue
             
             if not create_btn:
-                raise Exception("No se pudo encontrar el botón 'Crear/Guardar'")
+                raise Exception(f"No se pudo encontrar el botón 'Crear' con ningún selector para {navigation_route}")
             
             create_btn.click()
             self.logger.info(f"✓ Subcarpeta '{folder_name}' creada correctamente")
