@@ -339,10 +339,37 @@ class DashboardPage(BasePage):
                     logger.warning(f"Error al hacer clic en el nombre encontrado: {e}")
                     return False
             else:
-                # Múltiples coincidencias: caso atípico que termina el proceso
-                logger.error(f"CASO ATÍPICO: Encontrado {match_count} cantidades con el mismo nombre '{search_text}'")
-                logger.error(f"Coincidencias encontradas en filas: {[m['row_index'] for m in exact_matches]}")
-                raise Exception(f"CASO ATÍPICO: Encontrado {match_count} cantidades con el mismo nombre '{search_text}'")
+                # Múltiples coincidencias: caso atípico
+                logger.warning(f"CASO ATÍPICO: Encontrado {match_count} cantidades con el mismo nombre '{search_text}'")
+                logger.warning(f"Coincidencias encontradas en filas: {[m['row_index'] for m in exact_matches]}")
+                
+                # Si el módulo es 2, permitir que el módulo maneje el caso atípico
+                if self.config.MODULO == 2:
+                    logger.info("Módulo 2 detectado: el módulo manejará el caso atípico por fecha")
+                    # No hacer clic aquí, el módulo 2 lo hará
+                    # Pero necesitamos ejecutar el módulo sin crear carpeta primero
+                    logger.info(f"Verificando módulo configurado: MODULO={self.config.MODULO}")
+                    if self.config.MODULO:
+                        logger.info(f"Ejecutando módulo {self.config.MODULO}...")
+                        try:
+                            from src.modules.module_handler import ModuleHandler
+                            result = ModuleHandler.execute_module(
+                                module_number=self.config.MODULO,
+                                config=self.config,
+                                dashboard_page=self,
+                                folder_contents=None,
+                                folder_name=search_text
+                            )
+                            if result:
+                                logger.info(f"✓ Módulo {self.config.MODULO} completado")
+                            else:
+                                logger.warning(f"⚠ Módulo {self.config.MODULO} no se ejecutó correctamente")
+                        except Exception as e:
+                            logger.error(f"✗ Error al ejecutar módulo {self.config.MODULO}: {e}", exc_info=True)
+                    return True
+                else:
+                    # Para otros módulos, lanzar error como antes
+                    raise Exception(f"CASO ATÍPICO: Encontrado {match_count} cantidades con el mismo nombre '{search_text}'")
                 
         except Exception as e:
             if "CASO ATÍPICO" in str(e):
